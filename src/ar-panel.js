@@ -13,17 +13,20 @@ export function placeQuestionPanel(panel, workspace, heart, now, previous) {
   const limit = (value, min, max) => Math.max(min, Math.min(value, max));
   const centerX = limit((heart.left + heart.right - width) / 2, minX, maxX);
   const centerY = limit((heart.top + heart.bottom - height) / 2, minY, maxY);
+  const fitsBeside = heart.left - gap - width >= minX || heart.right + gap <= maxX;
+  const dockBelow = viewportWidth < viewportHeight && !fitsBeside;
 
   const candidates = [
     { x: heart.right + gap, y: centerY },
     { x: heart.left - gap - width, y: centerY },
-    { x: centerX, y: heart.bottom + gap },
+    dockBelow ? { x: (minX + maxX) / 2, y: maxY } : { x: centerX, y: heart.bottom + gap },
     { x: centerX, y: heart.top - gap - height },
   ];
   const previousSide = panel.dataset.arSide;
   let best;
   let leastOverlap = Infinity;
   for (const [side, candidate] of candidates.entries()) {
+    if (dockBelow && side !== 2) continue;
     const x = limit(candidate.x, minX, maxX);
     const y = limit(candidate.y, minY, maxY);
     const overlapWidth = Math.max(0, Math.min(x + width, heart.right) - Math.max(x, heart.left));

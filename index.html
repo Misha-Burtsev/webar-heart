@@ -3,20 +3,15 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#f5f3ee">
+    <meta name="theme-color" content="#ffffff">
     <link rel="icon" href="data:,">
     <title>Анатомия сердца · Практикум</title>
   </head>
   <body>
     <header class="masthead">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">♥</span> Анатомия сердца</div>
-      <a class="source-link" href="./model-credits.txt" target="_blank" rel="noopener">Источник модели</a>
+      <h1>Анатомия сердца</h1>
     </header>
     <main>
-      <section class="intro">
-        <p class="eyebrow">Практикум по анатомии</p>
-        <h1>Сердце в разрезе</h1>
-      </section>
       <div class="workspace" id="workspace">
         <section class="viewer" aria-label="Трёхмерная модель сердца">
           <div class="display-toolbar">
@@ -24,12 +19,16 @@
               <button type="button" id="mode-3d" aria-pressed="true" disabled>3D</button>
               <button type="button" id="mode-ar" aria-pressed="false" disabled>Камера AR</button>
             </div>
-            <a class="source-link" href="./heart-target.png" target="_blank" rel="noopener">Открыть мишень</a>
+            <a class="target-link" href="./heart-target.png" target="_blank" rel="noopener">Открыть AR-карточку</a>
           </div>
           <div class="viewer-toolbar">
             <div class="views" role="group" aria-label="Вид модели">
-              <button type="button" id="section-view" aria-pressed="false" disabled>Разрез</button>
               <button type="button" id="whole-view" aria-pressed="true" disabled>Целиком</button>
+              <button type="button" id="section-view" aria-pressed="false" disabled>Разрез</button>
+            </div>
+            <div class="demo-actions" id="demo-actions" role="group" aria-label="Анимация" hidden>
+              <button type="button" id="flow-mode" aria-pressed="false">Кровоток</button>
+              <button type="button" id="pause-demo">Пауза</button>
             </div>
             <button type="button" class="reset-view" id="reset-view" disabled>Исходный ракурс</button>
           </div>
@@ -53,10 +52,6 @@
               <button type="button" aria-pressed="true">Правая половина</button>
               <button type="button" aria-pressed="false">Левая половина</button>
             </div>
-            <div class="demo-actions">
-              <button type="button" id="flow-mode" aria-pressed="false">Показать кровоток</button>
-              <button type="button" id="pause-demo">Пауза</button>
-            </div>
             <button class="primary" type="button" id="start-quiz">Начать тест</button>
           </div>
           <div class="answers" id="answers"></div>
@@ -67,7 +62,6 @@
           </div>
         </section>
       </div>
-      <footer>OpenStax · <a href="https://openstax.org/books/anatomy-and-physiology-2e/pages/19-1-heart-anatomy" target="_blank" rel="noopener">Анатомия сердца</a> · <a href="https://openstax.org/books/anatomy-and-physiology-2e/pages/19-3-cardiac-cycle" target="_blank" rel="noopener">Сердечный цикл</a></footer>
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>

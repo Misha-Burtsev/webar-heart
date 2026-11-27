@@ -23,6 +23,7 @@ const cameraButton = document.querySelector('#mode-ar');
 const cameraHint = document.querySelector('#camera-hint');
 const displayHint = document.querySelector('#display-hint');
 const demoControls = document.querySelector('#demo-controls');
+const demoActions = document.querySelector('#demo-actions');
 const demoDescription = document.querySelector('#demo-description');
 const flowButton = document.querySelector('#flow-mode');
 const flowSides = document.querySelector('#flow-sides');
@@ -86,15 +87,15 @@ function updateDemoCaption(phase) {
 function setDemo(nextDemo, mode) {
   demo = nextDemo;
   demoControls.hidden = false;
+  demoActions.hidden = false;
   rotationHint.hidden = true;
   flowSides.hidden = demo !== 'flow';
-  progress.textContent = demo === 'beat' ? 'Демонстрация' : 'Кровоток · замедленная схема';
+  progress.textContent = demo === 'beat' ? '' : 'Кровоток в замедленном темпе';
   if (demo === 'beat') {
     title.textContent = 'Сердцебиение';
     demoDescription.textContent = 'Рассмотрите, как сокращаются и расслабляются желудочки.';
   }
   flowButton.setAttribute('aria-pressed', String(demo === 'flow'));
-  flowButton.textContent = demo === 'beat' ? 'Показать кровоток' : 'Сердцебиение';
   pauseButton.textContent = paused ? 'Продолжить' : 'Пауза';
   setMode(mode);
   view.setDemo(demo, paused);
@@ -123,6 +124,7 @@ startQuiz.addEventListener('click', () => {
   score = 0;
   demo = null;
   demoControls.hidden = true;
+  demoActions.hidden = true;
   view.setDemo(null, true);
   showQuestion(true);
 });
@@ -144,17 +146,7 @@ function showQuestion(focus = false) {
   feedback.replaceChildren();
   next.hidden = true;
   returnDemo.hidden = true;
-  const marker = document.createElement('span');
-  marker.textContent = `Вопрос ${index + 1} из ${questions.length}`;
-  const track = document.createElement('span');
-  track.className = 'progress-track';
-  track.setAttribute('aria-hidden', 'true');
-  questions.forEach((_, step) => {
-    const segment = document.createElement('span');
-    if (step <= index) segment.classList.add(step === index ? 'current' : 'done');
-    track.append(segment);
-  });
-  progress.replaceChildren(marker, track);
+  progress.textContent = `Вопрос ${index + 1} из ${questions.length}`;
 
   answers.replaceChildren(...question.choices.map((choice, position) => {
     const button = document.createElement('button');
