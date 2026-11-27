@@ -1,0 +1,20 @@
+Анатомическая модель сердца взрослого человека
+
+Модель heart.glb адаптирована из Heart Atlas (Heart Atlas contributors).
+Исходная модель: https://github.com/w3lld1/heart-atlas/blob/1b9fdd321cbc517802ffff4e0f896457a4a2b9a4/assets/models/heart/heart.glb
+Сведения об исходной модели: https://github.com/w3lld1/heart-atlas/blob/1b9fdd321cbc517802ffff4e0f896457a4a2b9a4/assets/models/LICENSES.yaml
+Лицензия модели и изображения предпросмотра: Creative Commons Attribution-ShareAlike 4.0 International.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Источник анатомической геометрии — BodyParts3D, © The Database Center for Life Science, CC BY 4.0.
+https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html
+
+В адаптации обновлены цвета и материалы. Убрана схематическая проводящая система.
+Оставлены отдельные объекты стенок предсердий, полостей желудочков, клапанов, основных сосудов, сосочковых мышц и коронарных сосудов.
+Добавлена общая стенка желудочков BodyParts3D 4.0 (FMA13884, FJ2428) из сборки OrganUI.
+Источник этой геометрии и преобразования исходных координат: https://github.com/organui/heart-3d/blob/c72ce6654ff8e282942f97750d3104f55ef4fc3d/docs/MODEL_PROVENANCE.md
+При добавлении стенки совмещены координаты моделей, назначен материал и исправлены нулевые нормали.
+Перегородки представлены вспомогательными узлами исходной модели без собственной геометрии.
+Плавное сокращение стенок и условные потоки крови добавляются в приложении.
+
+На мишени heart-target.png использован рендер этой модели. Мишень распространяется по CC BY-SA 4.0.
