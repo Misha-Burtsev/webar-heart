@@ -1,7 +1,7 @@
 import { Controller } from 'mind-ar/dist/mindar-image.prod.js';
 import { Matrix4 } from 'three';
 
-const targetUrl = `${import.meta.env.BASE_URL}heart-target.mind`;
+const targetUrl = `${import.meta.env.BASE_URL}heart-target.mind?v=2`;
 
 function stopTracks(stream) {
   for (const track of stream.getTracks()) track.stop();
@@ -64,8 +64,9 @@ export async function prepareTracker(video, signal, onPose, onCameraEnd) {
     video.width = Math.round(width * inputScale);
     video.height = Math.round(height * inputScale);
 
-    const centeredMarker = new Matrix4();
     const pose = new Matrix4();
+    let centeredMarkers;
+    let activeTarget = null;
     initializingTracker = true;
     controller = new Controller({
       inputWidth: video.width,
@@ -74,15 +75,22 @@ export async function prepareTracker(video, signal, onPose, onCameraEnd) {
       missTolerance: 3,
       onUpdate(event) {
         if (event.type === 'processDone') finishFrame?.();
-        if (signal.aborted || event.type !== 'updateMatrix' || event.targetIndex !== 0) return;
-        onPose(event.worldMatrix ? pose.fromArray(event.worldMatrix).multiply(centeredMarker) : null);
+        if (signal.aborted || event.type !== 'updateMatrix') return;
+        const { targetIndex, worldMatrix } = event;
+        if (worldMatrix) {
+          activeTarget = targetIndex;
+          onPose(pose.fromArray(worldMatrix).multiply(centeredMarkers[targetIndex]));
+        } else if (activeTarget === targetIndex) {
+          activeTarget = null;
+          onPose(null);
+        }
       },
     });
 
     const { dimensions } = controller.addImageTargetsFromBuffer(marker);
-    const [[markerWidth, markerHeight]] = dimensions;
-    centeredMarker.makeScale(markerWidth, markerWidth, markerWidth);
-    centeredMarker.setPosition(markerWidth / 2, markerHeight / 2, 0);
+    centeredMarkers = dimensions.map(([width, height]) => new Matrix4()
+      .makeScale(width, width, width)
+      .setPosition(width / 2, height / 2, 0));
     controller.dummyRun(video);
     return {
       width,

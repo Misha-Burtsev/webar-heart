@@ -12,7 +12,7 @@ const subduedColor = new THREE.Color('#69525d');
 const highlightEmission = 0.27;
 const ventricularCavities = new Set(['right-ventricle', 'left-ventricle']);
 
-export async function createHeartView(container, questions, onError, positionPanel, onPhase) {
+export async function createHeartView(container, questions, onError, positionPanel) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(33, 1, 0.01, 5);
@@ -43,6 +43,8 @@ export async function createHeartView(container, questions, onError, positionPan
   const scale = new THREE.Vector3();
   const turn = new THREE.Euler(0, 0, 0, 'YXZ');
   const targetTurn = new THREE.Quaternion();
+  const dragTurn = new THREE.Quaternion();
+  const dragAxis = new THREE.Vector3();
   const pivot = new THREE.Vector3(0, 0, -0.014);
   let drag;
   let mode = 'whole';
@@ -54,7 +56,8 @@ export async function createHeartView(container, questions, onError, positionPan
   let hasAppearance = false;
   let demo = null;
   let flowSide = 0;
-  let paused = true;
+  let flowPhase = 'fill';
+  let pulse = 0;
   let previousFrame;
   let lastPanelUpdate = -Infinity;
   let sectionEdge;
@@ -162,6 +165,10 @@ export async function createHeartView(container, questions, onError, positionPan
     return true;
   }
 
+  function updateCycle(delta) {
+    cycle.update(demo, { delta, pulse, staticFlow: reducedMotion.matches });
+  }
+
   function render() {
     if (frame != null) return;
     frame = requestAnimationFrame(now => {
@@ -170,8 +177,10 @@ export async function createHeartView(container, questions, onError, positionPan
       previousFrame = now;
       const poseInMotion = Boolean(ar && tracked && updatePose(delta));
       const modelTurning = turnModel(delta);
-      const playing = Boolean(demo && !paused && (!ar || tracked) && !document.hidden);
-      if (playing) cycle.update(demo, delta);
+      const active = demo === 'beat' ? pulse > 0
+        : demo === 'flow' && flowPhase !== 'closed' && !reducedMotion.matches;
+      const playing = active && (!ar || tracked) && !document.hidden;
+      if (playing) updateCycle(delta);
       updateAnimation(now);
       model.updateWorldMatrix(true, false);
       worldSection.copy(section).applyMatrix4(model.matrixWorld);
@@ -222,14 +231,26 @@ export async function createHeartView(container, questions, onError, positionPan
     }
     if (event.button !== 0 || (ar && !tracked)) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    if (ar) canvas.setPointerCapture(event.pointerId);
+    canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return;
     const sensitivity = 4.5 / Math.min(canvas.clientWidth, canvas.clientHeight);
-    setTurn(turn.y + (event.clientX - drag.x) * sensitivity, turn.x + (event.clientY - drag.y) * sensitivity);
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
     drag.x = event.clientX;
     drag.y = event.clientY;
+    if (!dx && !dy) return;
+    if (ar) {
+      setTurn(turn.y + dx * sensitivity, turn.x + dy * sensitivity);
+      return;
+    }
+
+    // Turn around the screen plane's axes from the current orientation.
+    dragAxis.set(dy, dx, 0).normalize().applyQuaternion(camera.quaternion);
+    dragTurn.setFromAxisAngle(dragAxis, Math.hypot(dx, dy) * sensitivity);
+    targetTurn.premultiply(dragTurn).normalize();
+    render();
   });
   for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     canvas.addEventListener(eventName, event => {
@@ -343,7 +364,7 @@ export async function createHeartView(container, questions, onError, positionPan
 
   bounds.setFromObject(model);
   const anatomyMeshes = Array.from(meshes.values(), ({ mesh }) => mesh);
-  const cycle = createHeartCycle(model, movingMeshes, onPhase);
+  const cycle = createHeartCycle(model, movingMeshes);
   scene.add(model);
   container.append(renderer.domElement);
   renderer.domElement.addEventListener('webglcontextlost', event => {
@@ -352,6 +373,11 @@ export async function createHeartView(container, questions, onError, positionPan
   });
   renderer.domElement.addEventListener('webglcontextrestored', render);
   controls.addEventListener('change', render);
+  document.addEventListener('visibilitychange', render);
+  reducedMotion.addEventListener('change', () => {
+    updateCycle();
+    render();
+  });
   new ResizeObserver(resize).observe(container);
   applyAppearance();
   resize();
@@ -367,6 +393,7 @@ export async function createHeartView(container, questions, onError, positionPan
       anchor.visible = false;
       placement.add(model);
       controls.enabled = false;
+      setDefaultAngle();
       container.classList.add('camera-active');
       resize();
     },
@@ -406,22 +433,31 @@ export async function createHeartView(container, questions, onError, positionPan
       setDefaultAngle();
       applyAppearance();
     },
-    setDemo(nextDemo, nextPaused) {
+    setDemo(nextDemo) {
       const changed = demo !== nextDemo;
       if (changed) cycle.reset();
       demo = nextDemo;
-      paused = nextPaused;
-      cycle.update(demo, 0);
+      updateCycle();
       if (changed) {
         applyAppearance();
         setDefaultAngle();
       }
       render();
     },
+    setPulse(value) {
+      pulse = value;
+      render();
+    },
+    setFlowPhase(phase) {
+      flowPhase = phase;
+      cycle.setPhase(phase);
+      updateCycle();
+      render();
+    },
     setFlowSide(side) {
       flowSide = side;
       cycle.setSide(side);
-      cycle.update(demo, 0);
+      updateCycle();
       setDefaultAngle();
       applyAppearance();
     },

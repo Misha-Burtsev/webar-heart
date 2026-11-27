@@ -26,9 +26,12 @@ const demoControls = document.querySelector('#demo-controls');
 const demoActions = document.querySelector('#demo-actions');
 const demoDescription = document.querySelector('#demo-description');
 const flowButton = document.querySelector('#flow-mode');
-const flowSides = document.querySelector('#flow-sides');
-const flowSideButtons = [...flowSides.querySelectorAll('button')];
-const pauseButton = document.querySelector('#pause-demo');
+const flowControls = document.querySelector('#flow-controls');
+const flowPhaseButtons = [...document.querySelectorAll('#flow-phases button')];
+const flowSideButtons = [...document.querySelectorAll('#flow-sides button')];
+const pulseControl = document.querySelector('#pulse-control');
+const pulseInput = document.querySelector('#pulse');
+const pulseValue = document.querySelector('#pulse-value');
 const startQuiz = document.querySelector('#start-quiz');
 const returnDemo = document.querySelector('#return-demo');
 const rotationHint = document.querySelector('#rotation-hint');
@@ -39,8 +42,7 @@ let score = 0;
 let answered = false;
 let finished = false;
 let demo = 'beat';
-let paused = reducedMotion.matches;
-let flowPhase;
+let flowPhase = 'fill';
 let flowSide = 0;
 let cameraSession = null;
 let panelPosition;
@@ -68,42 +70,55 @@ function setMode(mode) {
   view.setMode(mode);
 }
 
-function updateDemoCaption(phase) {
-  if (demo !== 'flow') return;
-  flowPhase = phase;
+function updateDemoCaption() {
   const left = flowSide === 1;
   const captions = {
-    fill: ['Наполнение желудочков', left
+    fill: left
       ? 'Из левого предсердия через митральный клапан в левый желудочек.'
-      : 'Из правого предсердия через трёхстворчатый клапан в правый желудочек.'],
-    eject: ['Выброс крови', left
+      : 'Из правого предсердия через трёхстворчатый клапан в правый желудочек.',
+    eject: left
       ? 'Из левого желудочка через аортальный клапан в аорту.'
-      : 'Из правого желудочка через клапан лёгочного ствола в лёгочный ствол.'],
-    closed: ['Клапаны закрыты', 'В эту короткую фазу кровь не проходит через клапаны.'],
+      : 'Из правого желудочка через клапан лёгочного ствола в лёгочный ствол.',
+    closed: 'После выброса желудочки расслабляются. Все клапаны закрыты, кровь через них не проходит.',
   };
-  [title.textContent, demoDescription.textContent] = captions[phase];
+  demoDescription.textContent = captions[flowPhase];
 }
 
 function setDemo(nextDemo, mode) {
   demo = nextDemo;
+  const flow = demo === 'flow';
   demoControls.hidden = false;
   demoActions.hidden = false;
   rotationHint.hidden = true;
-  flowSides.hidden = demo !== 'flow';
-  progress.textContent = demo === 'beat' ? '' : 'Кровоток в замедленном темпе';
-  if (demo === 'beat') {
-    title.textContent = 'Сердцебиение';
-    demoDescription.textContent = 'Рассмотрите, как сокращаются и расслабляются желудочки.';
-  }
-  flowButton.setAttribute('aria-pressed', String(demo === 'flow'));
-  pauseButton.textContent = paused ? 'Продолжить' : 'Пауза';
+  flowControls.hidden = !flow;
+  pulseControl.hidden = flow;
+  progress.textContent = '';
+  title.textContent = flow ? 'Кровоток' : 'Сердцебиение';
+  if (flow) updateDemoCaption();
+  flowButton.setAttribute('aria-pressed', String(flow));
   setMode(mode);
-  view.setDemo(demo, paused);
+  view.setDemo(demo);
 }
 
+function updatePulse() {
+  const value = pulseInput.valueAsNumber;
+  pulseValue.textContent = `${value} уд/мин`;
+  pulseInput.setAttribute('aria-valuetext', value ? pulseValue.textContent : '0 уд/мин, анимация остановлена');
+  view.setPulse(value);
+}
+
+pulseInput.addEventListener('input', updatePulse);
 flowButton.addEventListener('click', () => {
   if (demo === 'beat') setDemo('flow', 'section');
   else setDemo('beat', 'whole');
+});
+flowPhaseButtons.forEach(button => {
+  button.addEventListener('click', () => {
+    flowPhase = button.dataset.phase;
+    flowPhaseButtons.forEach(control => control.setAttribute('aria-pressed', String(control === button)));
+    view.setFlowPhase(flowPhase);
+    updateDemoCaption();
+  });
 });
 flowSideButtons.forEach((button, side) => {
   button.addEventListener('click', () => {
@@ -111,13 +126,8 @@ flowSideButtons.forEach((button, side) => {
     flowSide = side;
     flowSideButtons.forEach((control, index) => control.setAttribute('aria-pressed', String(index === side)));
     view.setFlowSide(side);
-    updateDemoCaption(flowPhase);
+    updateDemoCaption();
   });
-});
-pauseButton.addEventListener('click', () => {
-  paused = !paused;
-  pauseButton.textContent = paused ? 'Продолжить' : 'Пауза';
-  view.setDemo(demo, paused);
 });
 startQuiz.addEventListener('click', () => {
   index = 0;
@@ -125,13 +135,12 @@ startQuiz.addEventListener('click', () => {
   demo = null;
   demoControls.hidden = true;
   demoActions.hidden = true;
-  view.setDemo(null, true);
+  view.setDemo(null);
   showQuestion(true);
 });
 returnDemo.addEventListener('click', () => {
   next.hidden = true;
   returnDemo.hidden = true;
-  paused = reducedMotion.matches;
   setDemo('beat', 'whole');
   view.resetView();
   title.focus({ preventScroll: true });
@@ -261,7 +270,7 @@ function stopCamera(message = 'Вращайте модель перетаски�
   threeDButton.setAttribute('aria-pressed', 'true');
   cameraButton.setAttribute('aria-pressed', 'false');
   cameraHint.hidden = true;
-  resetButton.textContent = 'Исходный ракурс';
+  resetButton.textContent = 'Сбросить ракурс';
   resetButton.removeAttribute('aria-label');
   displayHint.textContent = message;
 }
@@ -385,8 +394,9 @@ function modelError() {
   status.hidden = false;
   status.textContent = 'Не удалось показать 3D-модель. Обновите страницу или откройте её в браузере с поддержкой WebGL.';
   stage.querySelector('canvas')?.remove();
-  for (const button of [sectionButton, wholeButton, resetButton, threeDButton, cameraButton, next, flowButton, pauseButton, startQuiz, returnDemo, ...answers.children]) {
-    button.disabled = true;
+  for (const control of [sectionButton, wholeButton, resetButton, threeDButton, cameraButton, next, flowButton,
+    pulseInput, startQuiz, returnDemo, ...flowPhaseButtons, ...flowSideButtons, ...answers.children]) {
+    control.disabled = true;
   }
 }
 
@@ -399,10 +409,11 @@ try {
       if (panelPointer !== undefined) return;
       panelPosition = placeQuestionPanel(panel, workspace, heart, now, panelPosition);
     },
-    updateDemoCaption,
   );
   status.hidden = true;
   for (const control of [sectionButton, wholeButton, resetButton, threeDButton, cameraButton]) control.disabled = false;
+  if (reducedMotion.matches) pulseInput.value = '0';
+  updatePulse();
   setDemo('beat', 'whole');
 } catch (error) {
   console.error(error);

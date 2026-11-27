@@ -19,18 +19,19 @@
               <button type="button" id="mode-3d" aria-pressed="true" disabled>3D</button>
               <button type="button" id="mode-ar" aria-pressed="false" disabled>Камера AR</button>
             </div>
-            <a class="target-link" href="./heart-target.png" target="_blank" rel="noopener">Открыть AR-карточку</a>
+            <a class="target-link" href="./heart-target.png?v=2" target="_blank" rel="noopener">AR-карточка</a>
           </div>
           <div class="viewer-toolbar">
-            <div class="views" role="group" aria-label="Вид модели">
-              <button type="button" id="whole-view" aria-pressed="true" disabled>Целиком</button>
-              <button type="button" id="section-view" aria-pressed="false" disabled>Разрез</button>
+            <div class="view-actions">
+              <div class="views" role="group" aria-label="Вид модели">
+                <button type="button" id="whole-view" aria-pressed="true" disabled>Целиком</button>
+                <button type="button" id="section-view" aria-pressed="false" disabled>Разрез</button>
+              </div>
+              <button type="button" class="reset-view" id="reset-view" disabled>Сбросить ракурс</button>
             </div>
             <div class="demo-actions" id="demo-actions" role="group" aria-label="Анимация" hidden>
               <button type="button" id="flow-mode" aria-pressed="false">Кровоток</button>
-              <button type="button" id="pause-demo">Пауза</button>
             </div>
-            <button type="button" class="reset-view" id="reset-view" disabled>Исходный ракурс</button>
           </div>
           <div id="model" class="model">
             <p id="model-status" role="status">Загружаем модель…</p>
@@ -47,10 +48,22 @@
           <h2 id="question-title" tabindex="-1">Сердцебиение</h2>
           <p id="rotation-hint" hidden>Проведите по сердцу, чтобы повернуть его.</p>
           <div id="demo-controls" hidden>
-            <p class="demo-description" id="demo-description"></p>
-            <div class="flow-sides views" id="flow-sides" role="group" aria-label="Половина сердца" hidden>
-              <button type="button" aria-pressed="true">Правая половина</button>
-              <button type="button" aria-pressed="false">Левая половина</button>
+            <div class="pulse-control" id="pulse-control">
+              <label for="pulse">Пульс модели</label>
+              <output for="pulse" id="pulse-value" aria-live="off">72 уд/мин</output>
+              <input type="range" id="pulse" min="0" max="200" value="72">
+            </div>
+            <div id="flow-controls" hidden>
+              <div class="flow-phases" id="flow-phases" role="group" aria-label="Фаза сердечного цикла">
+                <button type="button" data-phase="fill" aria-pressed="true">Наполнение желудочков</button>
+                <button type="button" data-phase="eject" aria-pressed="false">Выброс крови</button>
+                <button type="button" data-phase="closed" aria-pressed="false">Клапаны закрыты</button>
+              </div>
+              <div class="flow-sides views" id="flow-sides" role="group" aria-label="Половина сердца">
+                <button type="button" aria-pressed="true">Правая половина</button>
+                <button type="button" aria-pressed="false">Левая половина</button>
+              </div>
+              <p class="demo-description" id="demo-description" aria-live="polite"></p>
             </div>
             <button class="primary" type="button" id="start-quiz">Начать тест</button>
           </div>

@@ -19,10 +19,11 @@ const valveFrames = {
   'pulmonary-valve': { center: [.007, .025, .022], axis: [.08, .99, -.12], radius: .01, inlet: false },
 };
 
-const flowPeriod = 7;
+const streamPeriod = 3;
 const fillEnd = .52;
 const ejectionStart = .59;
 const ejectionEnd = .93;
+const phasePoses = { fill: .34, eject: .73, closed: .955 };
 
 function contraction(x, y, z) {
   const weight = 1 - THREE.MathUtils.smoothstep(y, -.052, .039);
@@ -120,10 +121,11 @@ export function addContraction(mesh) {
   mesh.updateMorphTargets();
 }
 
-export function createHeartCycle(model, movingMeshes, onPhase) {
+export function createHeartCycle(model, movingMeshes) {
   const routes = new Map();
-  let elapsed = 0;
-  let phase;
+  let beatTime = 0;
+  let streamTime = 0;
+  let phase = 'fill';
   let side = 0;
 
   for (const [name, paths] of Object.entries(flowPaths)) {
@@ -137,22 +139,21 @@ export function createHeartCycle(model, movingMeshes, onPhase) {
 
   return {
     reset() {
-      elapsed = .55;
-      phase = undefined;
+      beatTime = 0;
+      streamTime = 0;
+    },
+    setPhase(nextPhase) {
+      phase = nextPhase;
+      streamTime = 0;
     },
     setSide(nextSide) {
       side = nextSide;
     },
-    update(demo, delta) {
-      elapsed += delta;
+    update(demo, { delta = 0, pulse, staticFlow }) {
       const flow = demo === 'flow';
-      const time = flow ? (elapsed % flowPeriod) / flowPeriod : (elapsed % (60 / 72)) / (60 / 72);
-      const nextPhase = flow && (time < fillEnd ? 'fill'
-        : time < ejectionStart || time >= ejectionEnd ? 'closed' : 'eject');
-      if (nextPhase !== phase) {
-        phase = nextPhase;
-        if (phase) onPhase(phase);
-      }
+      if (flow) streamTime = (streamTime + delta / streamPeriod) % 1;
+      else if (demo === 'beat') beatTime = (beatTime + delta * pulse / 60) % 1;
+      const time = flow ? phasePoses[phase] : beatTime;
       const tension = demo ? THREE.MathUtils.smoothstep(time, fillEnd, .73) *
         (1 - THREE.MathUtils.smoothstep(time, .82, 1)) : 0;
       const inlet = (1 - THREE.MathUtils.smoothstep(time, .45, fillEnd)) * THREE.MathUtils.smoothstep(time, 0, .06);
@@ -164,9 +165,9 @@ export function createHeartCycle(model, movingMeshes, onPhase) {
         if (valve) mesh.morphTargetInfluences[1] = demo ? (valve.inlet ? inlet : outlet) : 0;
       }
       for (const [name, { group, streams }] of routes) {
-        group.visible = name === phase;
+        group.visible = flow && name === phase;
         if (!group.visible) continue;
-        const travel = phase === 'fill' ? time / fillEnd : (time - ejectionStart) / (ejectionEnd - ejectionStart);
+        const travel = staticFlow ? .76 : streamTime;
         streams.forEach((stream, index) => { stream.visible = index === side; });
         const { uniforms } = streams[side].material;
         uniforms.progress.value = travel;
