@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { addContraction, createHeartCycle } from './heart-cycle.js';
-import { createSectionEdge } from './section-edge.js';
+import { createSectionSurface } from './section-surface.js';
+import { openVenaCava, openVesselJunctions } from './vessel-geometry.js';
 import { createQuizMarker } from './quiz-marker.js';
 
 const modelUrl = `${import.meta.env.BASE_URL}heart.glb`;
@@ -13,7 +14,7 @@ const highlightEmission = 0.27;
 const ventricularCavities = new Set(['right-ventricle', 'left-ventricle']);
 
 export async function createHeartView(container, questions, onError, positionPanel) {
-  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, stencil: true });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(33, 1, 0.01, 5);
   const arCamera = new THREE.PerspectiveCamera();
@@ -29,11 +30,16 @@ export async function createHeartView(container, questions, onError, positionPan
   const worldTrim = lowerTrim.clone();
   const clipping = [worldSection, worldTrim];
   const trimOnly = [worldTrim];
+  const aorticSection = section.clone();
+  const aorticClipping = [aorticSection, worldTrim];
+  const pulmonarySection = section.clone();
+  const pulmonaryClipping = [pulmonarySection, worldTrim];
+  const inletSection = section.clone();
+  const inletClipping = [inletSection, worldTrim];
   const controls = new OrbitControls(camera, renderer.domElement);
   const canvas = renderer.domElement;
   const quizMarker = createQuizMarker(container);
   const meshes = new Map();
-  const edges = new Map();
   const movingMeshes = [];
   const targetPosition = new THREE.Vector3();
   const targetRotation = new THREE.Quaternion();
@@ -60,7 +66,6 @@ export async function createHeartView(container, questions, onError, positionPan
   let pulse = 0;
   let previousFrame;
   let lastPanelUpdate = -Infinity;
-  let sectionEdge;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const bounds = new THREE.Box3();
   const corner = new THREE.Vector3();
@@ -95,20 +100,7 @@ export async function createHeartView(container, questions, onError, positionPan
       mesh.material.color.copy(fromColor).lerp(toColor, eased);
       mesh.material.emissiveIntensity = THREE.MathUtils.lerp(fromGlow, toGlow, eased);
     }
-    if (time === 1) {
-      animation = null;
-      if (mode === 'section' && question) {
-        const depth = section.constant;
-        if (!edges.has(depth)) {
-          const walls = Array.from(meshes.values(), ({ mesh }) => mesh)
-            .filter(mesh => mesh.userData.group === 'myocardium' ||
-              (mesh.userData.group === 'chamber' && !ventricularCavities.has(mesh.name)));
-          edges.set(depth, createSectionEdge(walls, depth, worldTrim));
-        }
-        sectionEdge = edges.get(depth);
-        model.add(sectionEdge);
-      }
-    }
+    if (time === 1) animation = null;
   }
 
   function updatePanelPosition(now) {
@@ -185,6 +177,20 @@ export async function createHeartView(container, questions, onError, positionPan
       model.updateWorldMatrix(true, false);
       worldSection.copy(section).applyMatrix4(model.matrixWorld);
       worldTrim.copy(lowerTrim).applyMatrix4(model.matrixWorld);
+      aorticSection.copy(section);
+      aorticSection.constant += .010;
+      aorticSection.applyMatrix4(model.matrixWorld);
+      // Recess the wall at the pulmonary outlet so it does not cover the moving cusps.
+      pulmonarySection.copy(section);
+      pulmonarySection.constant -= .007;
+      pulmonarySection.applyMatrix4(model.matrixWorld);
+      inletSection.copy(section);
+      inletSection.constant = flowSide ? -.010 : .010;
+      inletSection.applyMatrix4(model.matrixWorld);
+      cutSurface.update(mode === 'section');
+      for (const [name, surface] of cavitySurfaces) {
+        surface.update(mode === 'section' && question?.target === name);
+      }
       const activeCamera = ar ? arCamera : camera;
       renderer.render(scene, activeCamera);
       const target = meshes.get(question?.target);
@@ -204,7 +210,8 @@ export async function createHeartView(container, questions, onError, positionPan
 
   function frameCamera() {
     controls.target.set(0, 0.003, 0);
-    const distance = 0.352 / Math.min(1, camera.aspect);
+    const compact = camera.aspect < 1.45;
+    const distance = (compact ? .377 : .352) / Math.min(1, camera.aspect);
     camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(0.035, 0.07, 1).normalize(), distance);
     controls.update();
   }
@@ -220,8 +227,10 @@ export async function createHeartView(container, questions, onError, positionPan
     const framing = question?.framing;
     const usePreset = framing?.mode === mode;
     const flow = demo === 'flow' && mode === 'section';
-    setTurn(THREE.MathUtils.degToRad(usePreset ? framing.yaw : flow ? (flowSide ? -10 : 11) : 0),
-      THREE.MathUtils.degToRad(usePreset ? framing.pitch : flow ? 7 : 0));
+    const outletView = flow && flowPhase !== 'fill';
+    const flowYaw = flowSide ? -22 : outletView ? 22 : -34;
+    setTurn(THREE.MathUtils.degToRad(usePreset ? framing.yaw : flow ? flowYaw : 0),
+      THREE.MathUtils.degToRad(usePreset ? framing.pitch : outletView ? 28 : flow ? 4 : mode === 'section' ? 7 : 0));
   }
 
   canvas.addEventListener('pointerdown', event => {
@@ -289,17 +298,16 @@ export async function createHeartView(container, questions, onError, positionPan
     quizMarker.reset();
     const cut = mode === 'section';
     const flow = demo === 'flow' && cut;
+    const outletView = flow && flowPhase !== 'fill';
+    const beatSection = cut && demo === 'beat';
+    const flowDepth = flowSide ? (outletView ? -.014 : -.004) : outletView ? .014 : .013;
     const now = performance.now();
     updateAnimation(now);
-    if (sectionEdge) {
-      model.remove(sectionEdge);
-      sectionEdge = null;
-    }
     animation = {
       start: now,
       duration: hasAppearance && !reducedMotion.matches ? 460 : 0,
       fromDepth: section.constant,
-      toDepth: cut ? question?.framing.depth ?? (flow && flowSide ? -.014 : .011) : bounds.max.z + 0.001,
+      toDepth: cut ? question?.framing.depth ?? (flow ? flowDepth : .016) : bounds.max.z + 0.001,
       fromTrim: lowerTrim.constant,
       toTrim: cut ? 0.07 : 0.092,
     };
@@ -308,9 +316,20 @@ export async function createHeartView(container, questions, onError, positionPan
       const selected = name === question?.target && (cut || question.framing.mode === 'whole');
       const valve = userData.group === 'valve';
       const contextValve = cut && valve && !selected && question;
-      const oppositeValve = valve && (name === 'mitral-valve' || name === 'aortic-valve') !== Boolean(flowSide);
+      const leftValve = name === 'mitral-valve' || name === 'aortic-valve';
+      const oppositeValve = valve && leftValve !== Boolean(flowSide);
+      const outletValve = name === 'aortic-valve' || name === 'pulmonary-valve';
+      const phaseValve = flow && valve && !oppositeValve &&
+        (flowPhase === 'closed' || outletValve === outletView);
+      const cava = name === 'superior-vena-cava' || name === 'inferior-vena-cava';
       entry.focused = selected;
-      const planes = selected && valve ? trimOnly : clipping;
+      const fillingValve = phaseValve && flowPhase === 'fill';
+      const uncutValve = selected && valve || phaseValve && flowPhase !== 'fill' ||
+        beatSection && name === 'pulmonary-valve';
+      const fullStructure = uncutValve || cava;
+      const planes = fillingValve ? inletClipping : fullStructure ? trimOnly
+        : beatSection && name === 'pulmonary-trunk' ? pulmonaryClipping
+        : flow && flowSide && name === 'aorta' ? aorticClipping : clipping;
       if (material.clippingPlanes !== planes) {
         material.clippingPlanes = planes;
         material.needsUpdate = true;
@@ -318,13 +337,14 @@ export async function createHeartView(container, questions, onError, positionPan
       entry.fromColor.copy(material.color);
       entry.toColor.copy(entry.baseColor);
       if (selected) entry.toColor.lerp(highlightColor, valve ? .98 : .91);
-      else if (question || flow) entry.toColor.lerp(subduedColor, .69).multiplyScalar(.65);
+      else if (!phaseValve && (question || flow)) entry.toColor.lerp(subduedColor, .69).multiplyScalar(.65);
       entry.fromGlow = material.emissiveIntensity;
       entry.toGlow = selected ? highlightEmission : 0;
       const isSurfaceVessel = ['coronary-artery', 'cardiac-vein'].includes(userData.group);
-      entry.mesh.visible = ventricularCavities.has(name) ? selected
-        : !(cut && isSurfaceVessel || contextValve || flow && oppositeValve ||
-          cut && question && userData.group === 'muscle');
+      const muscle = userData.group === 'muscle';
+      entry.mesh.visible = ventricularCavities.has(name) ? false
+        : !(muscle || !cut && valve || cut && isSurfaceVessel || contextValve ||
+          flow && valve && !phaseValve);
     }
     hasAppearance = true;
     render();
@@ -335,11 +355,12 @@ export async function createHeartView(container, questions, onError, positionPan
     ({ scene: model } = await new GLTFLoader().loadAsync(modelUrl));
     model.traverse(mesh => {
       if (!mesh.isMesh) return;
+      openVenaCava(mesh);
       if (ventricularCavities.has(mesh.name)) {
         // Inset the illustrative cavity volume to keep it clear of the myocardial surface.
         mesh.geometry.computeBoundingBox();
         const center = mesh.geometry.boundingBox.getCenter(new THREE.Vector3());
-        const inset = .87;
+        const inset = .94;
         mesh.geometry.scale(inset, inset, inset);
         mesh.geometry.translate(center.x * (1 - inset), center.y * (1 - inset), center.z * (1 - inset));
       }
@@ -347,11 +368,12 @@ export async function createHeartView(container, questions, onError, positionPan
       mesh.material.clippingPlanes = clipping;
       mesh.material.emissive.copy(highlightGlow);
       mesh.material.emissiveIntensity = 0;
-      addContraction(mesh);
-      movingMeshes.push(mesh);
+      if (addContraction(mesh)) movingMeshes.push(mesh);
+      const sectionGeometry = mesh.name === 'right-atrium' ? mesh.geometry.clone() : mesh.geometry;
+      openVesselJunctions(mesh);
       mesh.geometry.computeBoundingBox();
       const baseColor = mesh.material.color.clone();
-      meshes.set(mesh.name, { mesh, baseColor, fromColor: baseColor.clone(), toColor: baseColor.clone() });
+      meshes.set(mesh.name, { mesh, sectionGeometry, baseColor, fromColor: baseColor.clone(), toColor: baseColor.clone() });
     });
     if (!questions.every(({ target }) => meshes.has(target))) {
       throw new Error('The heart model is missing required anatomy meshes.');
@@ -364,6 +386,21 @@ export async function createHeartView(container, questions, onError, positionPan
 
   bounds.setFromObject(model);
   const anatomyMeshes = Array.from(meshes.values(), ({ mesh }) => mesh);
+  const walls = anatomyMeshes.filter(mesh => mesh.userData.group === 'myocardium' ||
+    (mesh.userData.group === 'chamber' && !ventricularCavities.has(mesh.name)));
+  const cutSurface = createSectionSurface(walls, section, worldSection, worldTrim, {
+    geometryFor: wall => meshes.get(wall.name).sectionGeometry,
+  });
+  model.add(cutSurface.object);
+  const cavitySurfaces = new Map();
+  for (const name of ventricularCavities) {
+    const cavity = meshes.get(name).mesh;
+    const surface = createSectionSurface([cavity], section, worldSection, worldTrim, {
+      color: highlightColor, order: -2, offset: .0003,
+    });
+    cavitySurfaces.set(name, surface);
+    model.add(surface.object);
+  }
   const cycle = createHeartCycle(model, movingMeshes);
   scene.add(model);
   container.append(renderer.domElement);
@@ -452,7 +489,8 @@ export async function createHeartView(container, questions, onError, positionPan
       flowPhase = phase;
       cycle.setPhase(phase);
       updateCycle();
-      render();
+      setDefaultAngle();
+      applyAppearance();
     },
     setFlowSide(side) {
       flowSide = side;
